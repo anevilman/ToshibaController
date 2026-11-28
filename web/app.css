@@ -205,6 +205,38 @@ h2 {
 .nudge svg, .minute-row svg { width: 22px; height: 22px; margin: 0 auto; }
 .unit { color: var(--muted); font-size: 13px; }
 
+.temp-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.temp-row:not(:has(.temp-card:not([hidden]) + .temp-card:not([hidden]))) {
+  grid-template-columns: 1fr;
+}
+.temp-card {
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 20px;
+  padding: 14px 16px 16px;
+  box-shadow: var(--shadow);
+}
+.temp-card .time-k { display: block; margin-bottom: 4px; }
+.temp-line {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.temp-line strong {
+  font-size: 40px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.stepper[hidden], .temp-card[hidden] { display: none; }
+
 nav {
   display: grid;
   grid-template-columns: 1fr 1fr;

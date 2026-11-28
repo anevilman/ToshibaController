@@ -9,6 +9,9 @@ const state = {
   schedule: false,
   dryCool: false,
   dryTemp: 75,
+  coolTemp: 62,
+  currentC: null,
+  targetC: null,
   phase: "idle",
   secondsLeft: 0,
   eco: false,
@@ -21,6 +24,8 @@ const title = document.getElementById("title");
 const coolInput = document.getElementById("cool-min");
 const fanInput = document.getElementById("fan-min");
 const dryInput = document.getElementById("dry-temp");
+const coolTempInput = document.getElementById("cool-temp");
+const targetInput = document.getElementById("target-temp");
 const sheet = document.getElementById("sheet");
 const face = document.getElementById("face");
 
@@ -63,6 +68,20 @@ function noteEco(ecoOn) {
 
 function pad(n) {
   return String(n).padStart(2, "0");
+}
+
+function cToF(c) {
+  return Math.round(Number(c) * 9 / 5 + 32);
+}
+
+function fToC(f) {
+  const c = Math.round((Number(f) - 32) * 5 / 9);
+  if (!Number.isFinite(c)) return null;
+  return Math.min(30, Math.max(17, c));
+}
+
+function formatF(c) {
+  return Number.isFinite(c) ? String(cToF(c)) : "—";
 }
 
 function fromValue(value) {
@@ -143,6 +162,17 @@ function render() {
   if (document.activeElement !== coolInput) coolInput.value = String(state.cool);
   if (document.activeElement !== fanInput) fanInput.value = String(state.fanMinutes);
   if (document.activeElement !== dryInput) dryInput.value = String(state.dryTemp);
+  if (document.activeElement !== coolTempInput) coolTempInput.value = String(state.coolTemp);
+  document.getElementById("room-temp").textContent = formatF(state.currentC);
+  document.getElementById("target-temp-label").textContent = formatF(state.targetC);
+  const scheduleOn = state.schedule;
+  document.getElementById("target-stepper").hidden = scheduleOn;
+  document.getElementById("target-readout").hidden = !scheduleOn;
+  targetInput.disabled = scheduleOn;
+  targetInput.readOnly = scheduleOn;
+  if (document.activeElement !== targetInput) {
+    targetInput.value = Number.isFinite(state.targetC) ? String(cToF(state.targetC)) : "";
+  }
 }
 
 function applyEntity(message) {
@@ -158,11 +188,19 @@ function applyEntity(message) {
   if (message.id === "number/Cool minutes" && message.value != null) state.cool = Number(message.value);
   if (message.id === "number/Fan minutes" && message.value != null) state.fanMinutes = Number(message.value);
   if (message.id === "number/Dry temperature" && message.value != null) state.dryTemp = Number(message.value);
+  if (message.id === "number/Cool temperature" && message.value != null) state.coolTemp = Number(message.value);
   if (message.id === "switch/Schedule") state.schedule = message.value === true || message.state === "ON";
   if (message.id === "switch/Dry Cool") state.dryCool = message.value === true || message.state === "ON";
   if (message.id === "text_sensor/Schedule phase" && message.value) state.phase = message.value;
   if (message.id === "sensor/Phase seconds" && message.value != null) state.secondsLeft = Number(message.value);
-  if (message.id === "climate/Air Conditioner") noteEco(message.preset === "ECO");
+  if (message.id === "climate/Air Conditioner") {
+    noteEco(message.preset === "ECO");
+    const current = Number(message.current_temperature);
+    if (Number.isFinite(current)) state.currentC = current;
+    const rawTarget = message.target_temperature != null ? message.target_temperature : message.temperature;
+    const target = Number(rawTarget);
+    if (Number.isFinite(target)) state.targetC = target;
+  }
   setOnline(true);
   render();
 }
@@ -308,6 +346,7 @@ const numberFields = {
   cool: { key: "cool", min: 1, max: 180, name: "Cool minutes", input: () => coolInput },
   fan: { key: "fanMinutes", min: 1, max: 180, name: "Fan minutes", input: () => fanInput },
   dry: { key: "dryTemp", min: 40, max: 75, name: "Dry temperature", input: () => dryInput },
+  coolTemp: { key: "coolTemp", min: 62, max: 86, name: "Cool temperature", input: () => coolTempInput },
 };
 
 function clampNumber(value, min, max) {
@@ -336,9 +375,43 @@ async function commitNumber(field) {
   }
 }
 
+async function commitTarget() {
+  if (state.schedule) {
+    targetInput.value = Number.isFinite(state.targetC) ? String(cToF(state.targetC)) : "";
+    return;
+  }
+  const nextF = clampNumber(targetInput.value, 62, 86);
+  if (nextF == null) {
+    targetInput.value = Number.isFinite(state.targetC) ? String(cToF(state.targetC)) : "";
+    return;
+  }
+  const nextC = fToC(nextF);
+  if (nextC == null) {
+    targetInput.value = Number.isFinite(state.targetC) ? String(cToF(state.targetC)) : "";
+    return;
+  }
+  const previous = state.targetC;
+  state.targetC = nextC;
+  targetInput.value = String(cToF(nextC));
+  try {
+    await post("/climate/" + encodeURIComponent("Air Conditioner") + "/set?target_temperature=" + nextC);
+  } catch (err) {
+    state.targetC = previous;
+    targetInput.value = Number.isFinite(previous) ? String(cToF(previous)) : "";
+    setOnline(false);
+  }
+}
+
 document.querySelectorAll(".nudge").forEach((button) => {
   button.addEventListener("click", () => {
     const field = button.dataset.field;
+    if (field === "target") {
+      if (state.schedule) return;
+      const current = clampNumber(targetInput.value, 62, 86) || 62;
+      targetInput.value = String(current + Number(button.dataset.dir));
+      commitTarget();
+      return;
+    }
     const spec = numberFields[field];
     const input = spec.input();
     const current = clampNumber(input.value, spec.min, spec.max) || spec.min;
@@ -349,6 +422,8 @@ document.querySelectorAll(".nudge").forEach((button) => {
 coolInput.addEventListener("change", () => commitNumber("cool"));
 fanInput.addEventListener("change", () => commitNumber("fan"));
 dryInput.addEventListener("change", () => commitNumber("dry"));
+coolTempInput.addEventListener("change", () => commitNumber("coolTemp"));
+targetInput.addEventListener("change", () => commitTarget());
 
 function paintClock() {
   document.getElementById("clock-hm").textContent = clock.hour + ":" + pad(clock.minute);

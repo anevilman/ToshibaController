@@ -24,6 +24,34 @@
     </header>
 
     <main id="home" class="screen">
+      <section aria-label="Temperature">
+        <h2>Temperature</h2>
+        <div class="temp-row">
+          <div class="temp-card">
+            <span class="time-k">Current</span>
+            <p class="temp-line"><strong id="room-temp">—</strong><span class="unit">°F</span></p>
+          </div>
+          <div class="temp-card" id="target-readout" hidden>
+            <span class="time-k">Target</span>
+            <p class="temp-line"><strong id="target-temp-label">—</strong><span class="unit">°F</span></p>
+          </div>
+        </div>
+        <div class="stepper" id="target-stepper">
+          <div>
+            <strong>Target</strong>
+            <small>Setpoint</small>
+          </div>
+          <button type="button" class="nudge" data-field="target" data-dir="-1" aria-label="Decrease target temperature">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6"/></svg>
+          </button>
+          <input id="target-temp" inputmode="numeric" enterkeyhint="done" autocomplete="off" aria-label="Target temperature" value="63">
+          <button type="button" class="nudge" data-field="target" data-dir="1" aria-label="Increase target temperature">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg>
+          </button>
+          <span class="unit">°F</span>
+        </div>
+      </section>
+
       <section class="modes" aria-label="Mode">
         <button type="button" class="choice mode" data-mode="Cool" aria-pressed="false">
           <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 7v34M24 7l-4 4M24 7l4 4M24 41l-4-4M24 41l4-4M9.2 15.5l29.6 17M9.2 15.5l1.2 5.6M9.2 15.5l5.6-1.2M38.8 32.5l-1.2-5.6M38.8 32.5l-5.6 1.2M9.2 32.5l29.6-17M9.2 32.5l5.6 1.2M9.2 32.5l1.2-5.6M38.8 15.5l-5.6-1.2M38.8 15.5l-1.2 5.6"/></svg>
@@ -157,6 +185,20 @@
 
       <section aria-label="Cycle">
         <h2>Cycle</h2>
+        <div class="stepper">
+          <div>
+            <strong>Cool temp</strong>
+            <small>During cool</small>
+          </div>
+          <button type="button" class="nudge" data-field="coolTemp" data-dir="-1" aria-label="Decrease cool temperature">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6"/></svg>
+          </button>
+          <input id="cool-temp" inputmode="numeric" enterkeyhint="done" autocomplete="off" aria-label="Cool temperature" value="62">
+          <button type="button" class="nudge" data-field="coolTemp" data-dir="1" aria-label="Increase cool temperature">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg>
+          </button>
+          <span class="unit">°F</span>
+        </div>
         <div class="stepper">
           <div>
             <strong>Time on</strong>
