@@ -4,12 +4,20 @@
 # time is inside the window, the stick compares the unit to that slot and
 # sends Cool or Fan only when the unit is in a different mode.
 #
+# Dry Cool is the other automatic mode. While it is on, Schedule is held
+# off. Off is left alone. Any other mode follows the room temperature:
+# above Dry temperature sets Dry, at or below 2°F under it sets Fan, and
+# the band in between keeps whichever of Dry or Fan is already running.
+# Cool or Heat inside that band becomes Fan.
+#
 #   POST /switch/Schedule/turn_on|turn_off
+#   POST /switch/Dry%20Cool/turn_on|turn_off
 #   POST /time/Window%20start/set?value=20:00:00
 #   POST /time/Window%20end/set?value=08:00:00
 #   POST /number/Cool%20minutes/set?value=9
 #   POST /number/Fan%20minutes/set?value=11
 #   POST /number/Cool%20temperature/set?value=62
+#   POST /number/Dry%20temperature/set?value=75
 #   POST /select/Mode/set?option=Cool|Dry|Fan|Off
 #   POST /select/Fan%20speed/set?option=Auto|Low|Medium|High|Silent|Turbo
 #   POST /select/Schedule%20fan/set?option=Auto|Low|Medium|High|Silent|Turbo
@@ -110,7 +118,30 @@ interval:
             id(phase_seconds_sensor).publish_state((float) seconds_left);
           };
 
-          if (!id(schedule_switch).state) {
+          if (id(dry_cool_switch).state) {
+            if (id(schedule_switch).state)
+              id(schedule_switch).turn_off();
+            float room_c = id(midea_climate).current_temperature;
+            if (std::isnan(room_c)) {
+              publish_phase("no temp", 0);
+            } else if (id(midea_climate).mode == CLIMATE_MODE_OFF) {
+              publish_phase("off", 0);
+            } else {
+              float room_f = room_c * 9.0f / 5.0f + 32.0f;
+              float dry_at = id(dry_temperature).state;
+              auto mode = id(midea_climate).mode;
+              // Above the setpoint, Dry. At or below setpoint-2, Fan.
+              // Inside the band, Dry stays Dry and everything else becomes Fan.
+              bool want_dry = room_f > dry_at || (mode == CLIMATE_MODE_DRY && room_f > dry_at - 2.0f);
+              publish_phase(want_dry ? "dry" : "fan", 0);
+              bool already = (want_dry && mode == CLIMATE_MODE_DRY) || (!want_dry && mode == CLIMATE_MODE_FAN_ONLY);
+              if (!already) {
+                auto call = id(mode_select).make_call();
+                call.set_option(want_dry ? "Dry" : "Fan");
+                call.perform();
+              }
+            }
+          } else if (!id(schedule_switch).state) {
             publish_phase("idle", 0);
           } else if (!now.is_valid()) {
             publish_phase("no clock", 0);
@@ -179,11 +210,21 @@ switch:
     turn_off_action:
       midea_ac.beeper_off:
   - platform: template
+    name: Dry Cool
+    id: dry_cool_switch
+    icon: mdi:water-percent
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      - switch.turn_off: schedule_switch
+  - platform: template
     name: Schedule
     id: schedule_switch
     icon: mdi:calendar-clock
     optimistic: true
     restore_mode: RESTORE_DEFAULT_OFF
+    turn_on_action:
+      - switch.turn_off: dry_cool_switch
 
 number:
   - platform: template
@@ -229,6 +270,17 @@ number:
           auto call = id(midea_climate).make_call();
           call.set_target_temperature(c);
           call.perform();
+  - platform: template
+    name: Dry temperature
+    id: dry_temperature
+    optimistic: true
+    restore_value: true
+    initial_value: 75
+    min_value: 40
+    max_value: 75
+    step: 1
+    unit_of_measurement: "°F"
+    mode: box
 
 select:
   - platform: template
@@ -440,6 +492,9 @@ climate:
             }
           }
           if (skip_fan || x.mode == CLIMATE_MODE_OFF) return;
+          // Dry often reports its own fan speed. Keep the saved Fan speed
+          // so the later switch to Fan still uses it.
+          if (id(dry_cool_switch).state && x.mode == CLIMATE_MODE_DRY) return;
           const char *fan_opt = nullptr;
           if (x.has_custom_fan_mode()) {
             auto custom = x.get_custom_fan_mode();

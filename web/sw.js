@@ -1,4 +1,4 @@
-const CACHE = "air-shell-4";
+const CACHE = "air-shell-6";
 const SHELL = ["/", "/index.html", "/app.css", "/app.js", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png"];
 
 self.addEventListener("install", (event) => {

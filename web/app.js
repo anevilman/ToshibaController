@@ -7,6 +7,8 @@ const state = {
   cool: 9,
   fanMinutes: 11,
   schedule: false,
+  dryCool: false,
+  dryTemp: 75,
   phase: "idle",
   secondsLeft: 0,
   eco: false,
@@ -18,6 +20,7 @@ const banner = document.getElementById("banner");
 const title = document.getElementById("title");
 const coolInput = document.getElementById("cool-min");
 const fanInput = document.getElementById("fan-min");
+const dryInput = document.getElementById("dry-temp");
 const sheet = document.getElementById("sheet");
 const face = document.getElementById("face");
 
@@ -118,14 +121,28 @@ function render() {
   const scheduleToggle = document.getElementById("schedule-toggle");
   scheduleToggle.setAttribute("aria-pressed", state.schedule ? "true" : "false");
   document.getElementById("schedule-label").textContent = state.schedule ? "On" : "Off";
-  const phaseNames = { cool: "Cool", fan: "Fan", waiting: "Waiting", idle: "Idle", "no clock": "No clock" };
+  const dryToggle = document.getElementById("dry-cool-toggle");
+  dryToggle.setAttribute("aria-pressed", state.dryCool ? "true" : "false");
+  document.getElementById("dry-cool-label").textContent = state.dryCool ? "On" : "Off";
+  const phaseNames = {
+    cool: "Cool",
+    fan: "Fan",
+    dry: "Dry",
+    off: "Off",
+    waiting: "Waiting",
+    idle: "Idle",
+    "no clock": "No clock",
+    "no temp": "No temp",
+  };
   document.getElementById("phase-name").textContent = phaseNames[state.phase] || "Idle";
   const phaseLeft = document.getElementById("phase-left");
-  phaseLeft.textContent = state.phase === "cool" || state.phase === "fan" ? formatLeft(state.secondsLeft) + " left" : "";
+  const timed = !state.dryCool && (state.phase === "cool" || state.phase === "fan");
+  phaseLeft.textContent = timed ? formatLeft(state.secondsLeft) + " left" : "";
   showClockText(state.start, "start-hm", "start-ap");
   showClockText(state.end, "end-hm", "end-ap");
   if (document.activeElement !== coolInput) coolInput.value = String(state.cool);
   if (document.activeElement !== fanInput) fanInput.value = String(state.fanMinutes);
+  if (document.activeElement !== dryInput) dryInput.value = String(state.dryTemp);
 }
 
 function applyEntity(message) {
@@ -140,7 +157,9 @@ function applyEntity(message) {
   if (message.id === "time/Window end" && message.value) state.end = message.value;
   if (message.id === "number/Cool minutes" && message.value != null) state.cool = Number(message.value);
   if (message.id === "number/Fan minutes" && message.value != null) state.fanMinutes = Number(message.value);
+  if (message.id === "number/Dry temperature" && message.value != null) state.dryTemp = Number(message.value);
   if (message.id === "switch/Schedule") state.schedule = message.value === true || message.state === "ON";
+  if (message.id === "switch/Dry Cool") state.dryCool = message.value === true || message.state === "ON";
   if (message.id === "text_sensor/Schedule phase" && message.value) state.phase = message.value;
   if (message.id === "sensor/Phase seconds" && message.value != null) state.secondsLeft = Number(message.value);
   if (message.id === "climate/Air Conditioner") noteEco(message.preset === "ECO");
@@ -255,39 +274,63 @@ document.getElementById("display").addEventListener("click", async () => {
 
 document.getElementById("schedule-toggle").addEventListener("click", async () => {
   const previous = state.schedule;
+  const previousDry = state.dryCool;
   state.schedule = !state.schedule;
+  if (state.schedule) state.dryCool = false;
   render();
   try {
     await post("/switch/Schedule/" + (state.schedule ? "turn_on" : "turn_off"));
   } catch (err) {
     state.schedule = previous;
+    state.dryCool = previousDry;
     render();
     setOnline(false);
   }
 });
 
-function clampMinutes(value) {
+document.getElementById("dry-cool-toggle").addEventListener("click", async () => {
+  const previous = state.dryCool;
+  const previousSchedule = state.schedule;
+  state.dryCool = !state.dryCool;
+  if (state.dryCool) state.schedule = false;
+  render();
+  try {
+    await post("/switch/Dry%20Cool/" + (state.dryCool ? "turn_on" : "turn_off"));
+  } catch (err) {
+    state.dryCool = previous;
+    state.schedule = previousSchedule;
+    render();
+    setOnline(false);
+  }
+});
+
+const numberFields = {
+  cool: { key: "cool", min: 1, max: 180, name: "Cool minutes", input: () => coolInput },
+  fan: { key: "fanMinutes", min: 1, max: 180, name: "Fan minutes", input: () => fanInput },
+  dry: { key: "dryTemp", min: 40, max: 75, name: "Dry temperature", input: () => dryInput },
+};
+
+function clampNumber(value, min, max) {
   const number = Math.round(Number(value));
   if (!Number.isFinite(number)) return null;
-  return Math.min(180, Math.max(1, number));
+  return Math.min(max, Math.max(min, number));
 }
 
-async function commitMinutes(field) {
-  const input = field === "cool" ? coolInput : fanInput;
-  const key = field === "cool" ? "cool" : "fanMinutes";
-  const next = clampMinutes(input.value);
+async function commitNumber(field) {
+  const spec = numberFields[field];
+  const input = spec.input();
+  const next = clampNumber(input.value, spec.min, spec.max);
   if (next == null) {
-    input.value = String(state[key]);
+    input.value = String(state[spec.key]);
     return;
   }
-  const previous = state[key];
-  state[key] = next;
+  const previous = state[spec.key];
+  state[spec.key] = next;
   input.value = String(next);
-  const name = field === "cool" ? "Cool minutes" : "Fan minutes";
   try {
-    await post("/number/" + encodeURIComponent(name) + "/set?value=" + next);
+    await post("/number/" + encodeURIComponent(spec.name) + "/set?value=" + next);
   } catch (err) {
-    state[key] = previous;
+    state[spec.key] = previous;
     input.value = String(previous);
     setOnline(false);
   }
@@ -296,14 +339,16 @@ async function commitMinutes(field) {
 document.querySelectorAll(".nudge").forEach((button) => {
   button.addEventListener("click", () => {
     const field = button.dataset.field;
-    const input = field === "cool" ? coolInput : fanInput;
-    const current = clampMinutes(input.value) || 1;
+    const spec = numberFields[field];
+    const input = spec.input();
+    const current = clampNumber(input.value, spec.min, spec.max) || spec.min;
     input.value = String(current + Number(button.dataset.dir));
-    commitMinutes(field);
+    commitNumber(field);
   });
 });
-coolInput.addEventListener("change", () => commitMinutes("cool"));
-fanInput.addEventListener("change", () => commitMinutes("fan"));
+coolInput.addEventListener("change", () => commitNumber("cool"));
+fanInput.addEventListener("change", () => commitNumber("fan"));
+dryInput.addEventListener("change", () => commitNumber("dry"));
 
 function paintClock() {
   document.getElementById("clock-hm").textContent = clock.hour + ":" + pad(clock.minute);

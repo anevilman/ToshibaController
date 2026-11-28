@@ -80,6 +80,33 @@
     </main>
 
     <main id="schedule" class="screen" hidden>
+      <button type="button" class="eco" id="dry-cool-toggle" aria-pressed="false">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 7c7 9 12 15 12 22a12 12 0 0 1-24 0c0-7 5-13 12-22z"/></svg>
+        <span class="eco-copy">
+          <strong>Dry Cool</strong>
+          <small id="dry-cool-label">Off</small>
+        </span>
+        <span class="knob" aria-hidden="true"></span>
+      </button>
+
+      <section aria-label="Dry temperature">
+        <h2>Dry temp</h2>
+        <div class="stepper">
+          <div>
+            <strong>Dry above</strong>
+            <small>Fan 2° below</small>
+          </div>
+          <button type="button" class="nudge" data-field="dry" data-dir="-1" aria-label="Decrease dry temperature">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6"/></svg>
+          </button>
+          <input id="dry-temp" inputmode="numeric" enterkeyhint="done" autocomplete="off" aria-label="Dry temperature" value="75">
+          <button type="button" class="nudge" data-field="dry" data-dir="1" aria-label="Increase dry temperature">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg>
+          </button>
+          <span class="unit">°F</span>
+        </div>
+      </section>
+
       <button type="button" class="eco" id="schedule-toggle" aria-pressed="false">
         <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="10" y="12" width="28" height="26" rx="4"/><path d="M16 8v8M32 8v8M10 20h28"/></svg>
         <span class="eco-copy">
