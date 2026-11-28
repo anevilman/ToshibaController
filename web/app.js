@@ -123,6 +123,12 @@ function setOnline(next) {
   banner.hidden = next;
 }
 
+function scheduleCycleActive() {
+  // Stick Schedule phase is "cool" or "fan" only while Schedule is on
+  // and the clock is inside the night-cycle window.
+  return state.schedule && (state.phase === "cool" || state.phase === "fan");
+}
+
 function render() {
   title.textContent = state.mode === "Off" ? "Off" : state.mode;
   document.querySelectorAll(".mode").forEach((button) => {
@@ -165,11 +171,11 @@ function render() {
   if (document.activeElement !== coolTempInput) coolTempInput.value = String(state.coolTemp);
   document.getElementById("room-temp").textContent = formatF(state.currentC);
   document.getElementById("target-temp-label").textContent = formatF(state.targetC);
-  const scheduleOn = state.schedule;
-  document.getElementById("target-stepper").hidden = scheduleOn;
-  document.getElementById("target-readout").hidden = !scheduleOn;
-  targetInput.disabled = scheduleOn;
-  targetInput.readOnly = scheduleOn;
+  const cycleActive = scheduleCycleActive();
+  document.getElementById("target-stepper").hidden = cycleActive;
+  document.getElementById("target-readout").hidden = !cycleActive;
+  targetInput.disabled = cycleActive;
+  targetInput.readOnly = cycleActive;
   if (document.activeElement !== targetInput) {
     targetInput.value = Number.isFinite(state.targetC) ? String(cToF(state.targetC)) : "";
   }
@@ -376,7 +382,7 @@ async function commitNumber(field) {
 }
 
 async function commitTarget() {
-  if (state.schedule) {
+  if (scheduleCycleActive()) {
     targetInput.value = Number.isFinite(state.targetC) ? String(cToF(state.targetC)) : "";
     return;
   }
@@ -406,7 +412,7 @@ document.querySelectorAll(".nudge").forEach((button) => {
   button.addEventListener("click", () => {
     const field = button.dataset.field;
     if (field === "target") {
-      if (state.schedule) return;
+      if (scheduleCycleActive()) return;
       const current = clampNumber(targetInput.value, 62, 86) || 62;
       targetInput.value = String(current + Number(button.dataset.dir));
       commitTarget();
